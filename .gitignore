@@ -1,0 +1,12 @@
+/build/
+/out/
+/private/
+/.venv/
+/Luminol/
+__pycache__/
+*.s5p
+*.png
+*.PNG
+*.bin
+*.BIN
+*.zip
