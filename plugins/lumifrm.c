@@ -549,7 +549,7 @@ static int accepts(const S5PhotoPass *p) {
 static void process(void *ctx,S5PhotoPass *p) {
     (void)ctx;
     int mode=style;
-    if(!mode || !accepts(p)) return;
+    if(!mode || (!HAS_MARK && mode==MODE_PURE_WHITE_SIG) || !accepts(p)) return;
     uint8_t digits[10];
     int show=date_enabled && read_date((const volatile uint8_t *)(uintptr_t)0x08AA047Au,digits);
     const uint8_t *dptr=show ? digits : NULL;
@@ -580,11 +580,10 @@ static void process(void *ctx,S5PhotoPass *p) {
 }
 static int32_t get(void *p) { return *(int32_t *)p; }
 static void set(void *p,int32_t value) {
-    if(p==&style && !HAS_MARK && value==MODE_PURE_WHITE_SIG) value=MODE_OFF;
     if(value<0 || value>(p==&style ? MODE_MAX : (p==&anchor || p==&dim)?2:1)) return;
     *(int32_t *)p=value;
     if(handle>=0) {
-        if(p==&style) photo->set_active(handle,style!=0);
+        if(p==&style) photo->set_active(handle,style!=0 && (HAS_MARK || style!=MODE_PURE_WHITE_SIG));
         photo->notify_cfg_changed(handle);
     }
 }

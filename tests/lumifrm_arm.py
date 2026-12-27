@@ -63,6 +63,9 @@ def run(mode, action, nv, skip=False):
     exp = bytes(2) if skip else bytes([1, 1 if 5 <= mode <= 7 else 0])
     assert u.mem_read(P + 344, 2) == exp
 
+if not custom:
+    run(7, 2, 1, True)
+    assert int.from_bytes(u.mem_read(syms['style'],4),'little')==7
 run(0, 2, 1, True)
 run(1, 3, 1, True)
 for addr in (Y, C):
