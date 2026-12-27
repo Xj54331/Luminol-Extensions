@@ -10,3 +10,7 @@ __pycache__/
 *.bin
 *.BIN
 *.zip
+
+plugins/build/
+plugins/out/
+*.exe

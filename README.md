@@ -1,10 +1,34 @@
 # Luminol-Extensions
 
-面向松下 LUMIX S5 的非官方社区扩展，基于 [LumiMod/Luminol](https://github.com/LumiMod/Luminol) 开发。首个插件 **LumiFrame 0.5.1** 在机内给 JPEG 添加相框、日期或自定义水印。
+面向松下 LUMIX S5 的非官方社区扩展，基于 [LumiMod/Luminol](https://github.com/LumiMod/Luminol) 开发。**LumiFrame 0.6.0** 在机内给 JPEG 添加相框、日期或自定义水印。
 
-> 实验版本，适用于初代 DC-S5、V2.90 固件及兼容的 Luminol 插件环境。仅处理 6000 × 4000 JPEG。水印会写入照片像素，建议先用测试照片验证。此仓库不含机身固件、个人签名或预编译插件。
+> 实验版本，适用于初代 DC-S5、V2.90 固件及兼容的 Luminol 插件环境。水印仅处理 6000 × 4000 JPEG。水印会写入照片像素，建议先用测试照片验证。此仓库不含机身固件、个人签名或预编译插件。
+
+## 视频 LUT 0.3.1 与智能清卡 0.1
+
+先按下方说明安装依赖、准备 SDK 并运行一次水印构建以生成链接脚本。在本仓库根目录执行以下命令。示例使用相邻的 Luminol 源码目录。请勿使用 Python 的 -O 选项，生成器使用断言检查输入。
+
+~~~sh
+cd video
+python demo.py
+python bake.py examples
+python vlog.py examples
+python lab.py examples
+cd ../../Luminol
+python ../Luminol-Extensions/video/build.py
+python ../Luminol-Extensions/plugins/build_clean.py
+cd ../Luminol-Extensions
+python video/tests/arm.py
+~~~
+
+- 产物分别位于 video/out/mods 和 plugins/out/mods。按下文步骤按需添加 vidlut.s5p 或 lumicln.s5p。请先备份卡和插件清单。
+- demo.py 仅首次创建 examples 目录。也可跳过它，给三个生成器传入同一自备目录。01.cube 至 20.cube 为普通 RGB 风格（17³ 或 33³），21.cube 至 24.cube 为直接接收 V-Log 的 33³ 风格。全部使用 0–1 输入。编号决定菜单顺序。示例使用程序生成的色温和曲线，不含第三方 LUT。自备 LUT 可能产生相同结果，80 种不同表的测试只适用于示例。
+- 创意视频模式下关闭其他 LUT 监看，进入视频 LUT，在取景页按 AF 模式键，拨轮选风格，左右调强度，下键对比，DISP 收藏，SET 确认。录像时禁止切换。V-Log 的 0% 是柔和 709 转换，前 20 款在转换后叠加，后四款直接拟合至 9³ 硬件表。直出可能永久改变录制颜色，请先试录并检查文件。相关实现参考 [S5 Enhanced](https://github.com/EscapedShark/LUMIX-S5-Enhanced) 的 b08fcd3，见 [许可](video/LICENSE-Enhanced) 和 [Luminol 许可](video/LICENSE-Luminol)。
+- **智能清卡会永久删除文件，包括评分照片。** 仅单卡 A、非录像时，先扫描，核对范围与数量后再确认。仅支持 DCIM 下标准 ###_PANA 目录及匹配命名的 JPG、RW2、MOV、MP4。自定义目录、只读文件可能跳过。清理不能撤销，失败时可能只删了一部分。请先用空白测试卡验证。主机模拟可在 SDK 根目录编译运行 cc -Iloader -Isdk/include -Isdk/include/generated ../Luminol-Extensions/plugins/mock.c -o clean-test 。
 
 ## 选择样式
+
+0.6 增加雾灰、石墨两种细框及图内签名位置、尺寸设置。
 
 | 菜单样式 | 效果 |
 | --- | --- |
@@ -37,7 +61,7 @@
 
 ```sh
 git clone https://github.com/LumiMod/Luminol.git ../Luminol
-git -C ../Luminol checkout 292e96e3ca043db365a645f96f7a3e82d4d6d6c6
+git -C ../Luminol checkout f1a00cefe108e77dedce39d5a93bf28f0a6cbd00
 python -m pip install -r requirements.txt
 ```
 
@@ -88,6 +112,6 @@ python tests/lumifrm_rotate.py
 
 ## 致谢与许可
 
-感谢 LumiMod 及 Luminol 贡献者提供插件框架、照片处理接口和构建工具。[上游开发基线](https://github.com/LumiMod/Luminol/tree/292e96e3ca043db365a645f96f7a3e82d4d6d6c6) · [MIT License](LICENSE)
+感谢 LumiMod 及 Luminol 贡献者提供插件框架、照片处理接口和构建工具。[上游开发基线](https://github.com/LumiMod/Luminol/tree/f1a00cefe108e77dedce39d5a93bf28f0a6cbd00) · [MIT License](LICENSE)
 
 本项目独立维护，未经 Panasonic 或 Luminol 官方背书。自定义图片的权利归各自权利人所有。

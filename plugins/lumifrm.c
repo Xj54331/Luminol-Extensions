@@ -1,4 +1,4 @@
-// LumiFrame 0.5.1 | DC-S5 V2.90, orientation-aware full-size JPEG, load after lut17.
+// LumiFrame 0.6.0 | DC-S5 V2.90, orientation-aware full-size JPEG, load after lut17.
 // Features: single-core ARM NEON centered 90% scaling + cooperative
 // 1ms yield every 512 rows, block 16x24, optional custom marks (modes 1..7).
 #include <stddef.h>
@@ -24,7 +24,7 @@ enum {
     MODE_INIMAGE_SIG = 5,
     MODE_FILM_DATE = 6,
     MODE_PURE_WHITE_SIG = 7,
-    MODE_MAX = 7
+    MODE_MIST = 8, MODE_GRAPHITE = 9, MODE_MAX = 9
 };
 
 // BT.601 full-range signed chroma (0 = neutral in S5 still pipeline).
@@ -44,6 +44,11 @@ static int32_t style, model, date_enabled;
  * template, so the distance to the displayed bottom is always H-y. */
 #include "lumisens_pose.h"
 static int32_t follow=1;
+static int32_t anchor, dim;
+static unsigned sig_scale(void) {return dim==1?2u:dim==2?3u:4u;}
+static unsigned aligned_x(unsigned w,unsigned n) {
+    return anchor==1?160u:anchor==2?w-160u-n:(w-n)/2u;
+}
 static int orientation(void) {
 #ifndef S5_HOST_TEST
     if(follow) {
@@ -172,7 +177,9 @@ static void draw_sig_row(uint8_t *p,unsigned sr,unsigned scale,uint8_t ink) {
         if(row[x>>3] & (1u<<(x&7u))) fill(p+x*scale,scale,ink);
 }
 static void frame_cfg(int mode,uint8_t *bg,uint8_t *hairline) {
-    if(mode==MODE_WHITE) { *bg=255u; *hairline=255u; }
+    if(mode==MODE_MIST) { *bg=238u; *hairline=192u; }
+    else if(mode==MODE_GRAPHITE) { *bg=34u; *hairline=90u; }
+    else if(mode==MODE_WHITE) { *bg=255u; *hairline=255u; }
     else if(mode==MODE_BLACK) { *bg=0u; *hairline=0u; }
     else if(mode==MODE_SIG_WHITE) { *bg=255u; *hairline=226u; }
     else { *bg=10u; *hairline=48u; }
@@ -191,8 +198,8 @@ static void span_y(uint8_t *p,unsigned len,int mode,uint8_t bg,
     // Model (block 16x24, scale 4 -> 96px tall): y in [3852, 3948)
     // Date  (block 16x24, scale 3 -> 72px tall): y in [3864, 3936)
     // Mark  (custom 112x36,     scale 3 -> 108px tall): y in [3846, 3954)
-    uint8_t ink_m=(mode==MODE_WHITE || mode==MODE_SIG_WHITE) ? 18u : 242u;
-    uint8_t ink_d=(mode==MODE_WHITE || mode==MODE_SIG_WHITE) ? 40u : 182u;
+    uint8_t ink_m=(mode==MODE_WHITE || mode==MODE_SIG_WHITE || mode==MODE_MIST) ? 18u : 242u;
+    uint8_t ink_d=(mode==MODE_WHITE || mode==MODE_SIG_WHITE || mode==MODE_MIST) ? 40u : 182u;
     uint8_t ink_s=(mode==MODE_SIG_WHITE) ? 45u : 225u;
     unsigned edge=len==W?EDGE:TOP;
     unsigned mx=edge;
@@ -410,17 +417,18 @@ static int process_inimage_sig(int pose,uint8_t *ybase,unsigned y_stride,int y_c
     if(show_model && date) { meta[mn++]=17u; meta[mn++]=17u; }
     if(date) { for(unsigned i=0;i<10;i++) meta[mn++]=date[i]; }
 
-    unsigned y_sig=mn ? 3668u : 3740u;
+    unsigned sc=sig_scale();
+    unsigned y_sig=(mn ? 3668u : 3740u)+SIG_H*(4u-sc);
     unsigned y_meta=3836u;
     unsigned y_min=y_sig;
-    unsigned y_max=mn ? (y_meta+24u*3u+6u) : (y_sig+SIG_H*4u+6u);
+    unsigned y_max=mn ? (y_meta+24u*3u+6u) : (y_sig+SIG_H*sc+6u);
     if(y_cached) sync_band(ybase,y_stride,1,pose,y_min,y_max,0);
 
-    unsigned sig_x=(width_for(pose)-SIG_W*4u)/2u;
-    unsigned meta_x=mn ? (width_for(pose)-text_width(meta,mn,3u))/2u : 0u;
+    unsigned sig_x=aligned_x(width_for(pose),SIG_W*sc);
+    unsigned meta_x=mn ? aligned_x(width_for(pose),text_width(meta,mn,3u)) : 0u;
     for(unsigned y=y_min;y<y_max;y++) {
         Row row=line_at(ybase,y_stride,pose,y);
-        blend_sig_shadow_y(row,sig_x,y,y_sig,4u,255u);
+        blend_sig_shadow_y(row,sig_x,y,y_sig,sc,255u);
         if(mn) blend_text_shadow_y(row,meta_x,meta,mn,y,y_meta,3u,242u);
     }
     if(y_cached) sync_band(ybase,y_stride,1,pose,y_min,y_max,1);
@@ -498,12 +506,12 @@ static int process_film_date(int pose,uint8_t *ybase,unsigned y_stride,int y_cac
 static int process_pure_white_sig(int pose,uint8_t *ybase,unsigned y_stride,int y_cached) {
     // Clean wide-tracked wide mark (128x20 * 4 = 512x80 px) placed close to
     // the bottom edge: y in [3876, 3956) (only 44px above bottom edge).
-    unsigned y0=3876u, scale=4u;
+    unsigned scale=sig_scale(), y0=3956u-CAPS_H*scale;
     unsigned h=CAPS_H*scale;
     unsigned y_min=y0, y_max=y0+h+4u;
     if(y_cached) sync_band(ybase,y_stride,1,pose,y_min,y_max,0);
 
-    unsigned x0=(width_for(pose)-CAPS_W*scale)/2u;
+    unsigned x0=aligned_x(width_for(pose),CAPS_W*scale);
     for(unsigned y=y_min;y<y_max;y++) {
         Row row=line_at(ybase,y_stride,pose,y);
         // Soft subtle drop shadow (+4, +4): 25% darkening for crisp contrast
@@ -547,7 +555,7 @@ static void process(void *ctx,S5PhotoPass *p) {
     const uint8_t *dptr=show ? digits : NULL;
     int pose=orientation();
     int did=0;
-    if(mode<=MODE_CINEMA) {
+    if(mode<=MODE_CINEMA || mode==MODE_MIST || mode==MODE_GRAPHITE) {
         uint8_t bg, hairline;
         frame_cfg(mode,&bg,&hairline);
         plane(pose,(uint8_t *)(uintptr_t)p->y_va,p->y_stride,1,p->y_cached,0,
@@ -573,7 +581,7 @@ static void process(void *ctx,S5PhotoPass *p) {
 static int32_t get(void *p) { return *(int32_t *)p; }
 static void set(void *p,int32_t value) {
     if(p==&style && !HAS_MARK && value==MODE_PURE_WHITE_SIG) value=MODE_OFF;
-    if(value<0 || value>(p==&style ? MODE_MAX : 1)) return;
+    if(value<0 || value>(p==&style ? MODE_MAX : (p==&anchor || p==&dim)?2:1)) return;
     *(int32_t *)p=value;
     if(handle>=0) {
         if(p==&style) photo->set_active(handle,style!=0);
@@ -602,22 +610,28 @@ static int start(const S5PluginCtx *ctx) {
     handle=photo->register_effect(&effect);
     if(handle<0) return -3;
     static const char *const choices[]={
-        "关闭","白框","黑框",HAS_MARK?"签名白框":"细线白框","暗黑电影",HAS_MARK?"图内签名":"图内信息","胶片日期","纯白签名"
+        "关闭","白框","黑框",HAS_MARK?"签名白框":"细线白框","暗黑电影",HAS_MARK?"图内签名":"图内信息","胶片日期",HAS_MARK?"纯白签名":"关闭（无签名）","雾灰细框","石墨细框"
     };
+    static const char *const pos[]={"居中","左下","右下"};
+    static const char *const sizes[]={"原大","小","中"};
     static const S5UiItemSpec items[]={
         {.plugin_fourcc=LF_ID,.item_id=1,.kind=S5_UI_ENUM,.flags=S5_UI_FLAG_PERSIST,
-         .label="相框 (24MP)",.enum_labels=choices,.enum_count=HAS_MARK?8:7,.ctx=&style,.get_val=get,.set_val=set},
+         .label="相框 (24MP)",.enum_labels=choices,.enum_count=10,.ctx=&style,.get_val=get,.set_val=set},
         {.plugin_fourcc=LF_ID,.item_id=2,.kind=S5_UI_TOGGLE,.flags=S5_UI_FLAG_PERSIST,
          .label="LUMIX S5",.ctx=&model,.get_val=get,.set_val=set},
         {.plugin_fourcc=LF_ID,.item_id=3,.kind=S5_UI_TOGGLE,.flags=S5_UI_FLAG_PERSIST,
          .label="拍摄日期",.ctx=&date_enabled,.get_val=get,.set_val=set},
         {.plugin_fourcc=LF_ID,.item_id=4,.kind=S5_UI_TOGGLE,.flags=S5_UI_FLAG_PERSIST,
-         .label="水印随方向旋转",.ctx=&follow,.get_val=get,.set_val=set}
+         .label="水印随方向旋转",.ctx=&follow,.get_val=get,.set_val=set},
+        {.plugin_fourcc=LF_ID,.item_id=5,.kind=S5_UI_ENUM,.flags=S5_UI_FLAG_PERSIST,
+         .label="图内签名位置",.enum_labels=pos,.enum_count=3,.ctx=&anchor,.get_val=get,.set_val=set},
+        {.plugin_fourcc=LF_ID,.item_id=6,.kind=S5_UI_ENUM,.flags=S5_UI_FLAG_PERSIST,
+         .label="图内签名大小",.enum_labels=sizes,.enum_count=3,.ctx=&dim,.get_val=get,.set_val=set}
     };
     if(photo->set_active(handle,0)<0) goto fail;
     S5UiHandle tab=ui->add_l1_tab("直出水印",LF_ID);
     if(tab<0) goto fail;
-    for(unsigned i=0;i<4;i++) if(ui->register_item(tab,&items[i])<0) goto fail;
+    for(unsigned i=0;i<6;i++) if(ui->register_item(tab,&items[i])<0) goto fail;
     return 0;
 fail:
     stop(ctx,S5_DEINIT_UNLOAD);

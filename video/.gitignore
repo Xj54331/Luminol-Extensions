@@ -1,0 +1,10 @@
+build/
+out/
+demo/
+*.inc
+*.json
+*.npy
+*.cube
+*.S5L
+sample/
+examples/

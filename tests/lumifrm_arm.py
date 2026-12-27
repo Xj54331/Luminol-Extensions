@@ -60,7 +60,7 @@ def run(mode, action, nv, skip=False):
     p[53] = action
     u.mem_write(P, bytes(p))
     call(syms['process'], 0, P)
-    exp = bytes(2) if skip else bytes([1, 1 if mode >= 5 else 0])
+    exp = bytes(2) if skip else bytes([1, 1 if 5 <= mode <= 7 else 0])
     assert u.mem_read(P + 344, 2) == exp
 
 run(0, 2, 1, True)
@@ -88,6 +88,7 @@ framed_cases = [
     (2, 0, 2, 0),
     (3, 1, 2, 255),
     (4, 0, 4, 10),
+    (8, 1, 2, 238), (9, 0, 4, 34),
 ]
 for mode, nv, action, bg_y in framed_cases:
     for addr in (Y, C):
@@ -107,7 +108,7 @@ for mode, nv, action, bg_y in framed_cases:
         orig = src[:h, :6000].view('int8' if addr == C else 'uint8').astype(np.int16).reshape(h, -1, lanes)
         ref = axis(axis(orig, 0), 1).reshape(3600 // step, 5400).astype(np.uint8)
         assert np.array_equal(a[200 // step:3800 // step, 300:5700], ref)
-        if addr == C and mode in (1, 2, 3):
+        if addr == C and mode in (1, 2, 3, 8, 9):
             assert (a[3800 // step:] == 0).all()
         elif addr == C and mode == 4:
             cb, cr = struct.unpack('bb', bytes(a[3900 // step, 300:302]))
