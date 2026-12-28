@@ -1,4 +1,4 @@
-// LumiClean 0.1 | S5 V2.90 | single A: only. No writes at registration.
+// LumiClean 0.2 | S5 V2.90 | single A: only. No writes at registration.
 #include "s5_plugin_abi.h"
 #define ID 0x4e4c434cu
 #define ROOT "A:\\DCIM"
@@ -29,11 +29,13 @@ static int eq(const char *p,const char *s){
     return *s==*p;
 }
 static int folder(const char *n){
-    return n[0]>='1' && n[0]<='9' && digit(n[1]) && digit(n[2]) && eq(n+3,"_PANA");
+    return n[0]>='1' && n[0]<='9' && digit(n[1]) && digit(n[2]) && (eq(n+3,"_PANA") || eq(n+3,"XN001"));
 }
 static int media(const char *n,const char *dir){
-    if(n[0]!='P')return -1;
-    for(int j=1;j<8;j++)if(!digit(n[j]) || (j<=3 && n[j]!=dir[j-1]))return -1;
+    if(dir[3]=='X'){
+        if((n[0]!='P'&&n[0]!='_')||n[1]!='A'||n[2]!='N'||n[3]!='A')return -1;
+    }else if(n[0]!='P'||n[1]!=dir[0]||n[2]!=dir[1]||n[3]!=dir[2])return -1;
+    for(int j=4;j<8;j++)if(!digit(n[j]))return -1;
     if(n[8]!='.')return -1;
     for(int i=0;i<4;i++)if(eq(n+9,exts[i]))return i;
     return -1;
@@ -125,7 +127,7 @@ static void work(void *ctx){
         }
         ui->invalidate();
     }
-    if(phase!=DELETE_BATCH || !saved->n)di++;
+    if(phase!=DELETE_BATCH || !bn)di++;
     queue();
 }
 static void scan(void *ctx){
@@ -143,7 +145,7 @@ static void result(void *ctx,int32_t btn){
 }
 static void confirm(void *ctx){
     (void)ctx;
-    if(phase!=READY)return;
+    if(phase!=READY){if(phase==IDLE)finish("请先扫描");return;}
     if(sys->tick_ms()-stamp>60000u || !allowed()){finish("请重新扫描");return;}
     char *p=append(message,"A 卡 DCIM · ");
     p=append(p,modes[mode]);p=append(p,"\n永久删除 ");p=num(p,total);
@@ -181,7 +183,7 @@ static int start(const S5PluginCtx *c){
         {.plugin_fourcc=ID,.item_id=2,.kind=S5_UI_ACTION,.label="扫描 A 卡 DCIM",.on_action=scan},
         {.plugin_fourcc=ID,.item_id=3,.kind=S5_UI_INFO,.label="JPG / RAW / 视频",.format_val=fmt},
         {.plugin_fourcc=ID,.item_id=7,.kind=S5_UI_INFO,.label="预计释放",.format_val=fmt,.ctx=&bytes},
-        {.plugin_fourcc=ID,.item_id=4,.kind=S5_UI_INFO,.label="状态 0.1",.format_val=fmt,.ctx=&mode},
+        {.plugin_fourcc=ID,.item_id=4,.kind=S5_UI_INFO,.label="状态 0.2",.format_val=fmt,.ctx=&mode},
         {.plugin_fourcc=ID,.item_id=5,.kind=S5_UI_INFO,.label="已删 / 计划",.format_val=fmt,.ctx=&removed},
         {.plugin_fourcc=ID,.item_id=6,.kind=S5_UI_ACTION,.label="确认清理（含评分）",.on_action=confirm}
     };

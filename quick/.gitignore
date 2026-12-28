@@ -1,0 +1,10 @@
+build/
+mods/
+*.o
+*.su
+*.map
+*.elf
+*.pdb
+/test.c
+/s5_ui_mgr.c
+*.log
