@@ -88,13 +88,15 @@ static S5UiHandle mm_target(MyEntry *e) {
     }
     return wrapper;
 }
-/* Quick navigation: accept only known page identifiers, no generic actions. */
+/* Keep the Quick03 ABI prefix for existing cards during upgrade and rollback. */
+#include "tiles.h"
 typedef struct {char label[60],value[72];unsigned id;int32_t raw,lo,hi;} LQRow;
-typedef struct { int (*jump)(uint32_t); unsigned (*rows)(unsigned,unsigned,int,LQRow*,unsigned); int (*save)(void); int (*unify)(void); } LQBridge;
+typedef struct { int (*jump)(uint32_t); unsigned (*rows)(unsigned,unsigned,int,LQRow*,unsigned); int (*save)(void); int (*unify)(void); TileScan scan; TileVisit tile; } LQBridge;
 static void ui_adjust_item(S5UiHandle item,int dir,int is_set);
 static int lq_jump(uint32_t code){
     if(mm_home<=0 || g_ui_state.visible || g_ui_state.dialog_open)return 0;
-    if(code==1u)s5_ui_open(mm_home);
+    if(code==3u)s5_ui_open(0);
+    else if(code==1u)s5_ui_open(mm_home);
     else if(code==2u){
         for(unsigned i=0;i<s_item_cap;i++){
             S5UiItemSlot *it=&s_items[i];
@@ -197,7 +199,9 @@ static int lq_unify(void){
     if(changed)s5_ui_mark_cfg_dirty();
     return changed;
 }
-static const LQBridge lq_bridge={lq_jump,lq_rows,s5_ui_cfg_save,lq_unify};
+#include "focus.h"
+#include "tile_core.h"
+static const LQBridge lq_bridge={lq_jump,lq_rows,s5_ui_cfg_save,lq_unify,tile_scan,tile_visit};
 
 static void mm_init(void) {
     for(unsigned p=1;p<s_page_cap && mm_count<S5_UI_MAX_PAGES-1;p++){
@@ -228,5 +232,5 @@ static void mm_init(void) {
         if(e->link<0 || e->toggle<0) return;
     }
     mm_restore();mm_edit=edit;mm_home=home;
-    (void)s5_service_register(0x3342514cu,2u,&lq_bridge);
+    (void)s5_service_register(0x3342514cu,3u,&lq_bridge);
 }

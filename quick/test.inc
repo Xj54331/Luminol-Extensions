@@ -1,3 +1,4 @@
+#include "tiles.h"
 static int32_t val;
 static int32_t read_redraw(void *c){(void)c;return val;}
 static void set_redraw(void *c,int32_t v){(void)c;val=v;}
@@ -28,8 +29,44 @@ static void my_test(void) {
         s5_ui_finalize_boot();
         assert(val==(boot==1));
         typedef struct {char label[60],value[72];unsigned id;int32_t raw,lo,hi;} LQRow;
-typedef struct { int (*jump)(uint32_t); unsigned (*rows)(unsigned,unsigned,int,LQRow*,unsigned); int (*save)(void); int (*unify)(void); } Bridge;
+        typedef struct {
+            int (*jump)(uint32_t);
+            unsigned (*rows)(unsigned,unsigned,int,LQRow*,unsigned);
+            int (*save)(void);
+            int (*unify)(void);
+            TileScan scan;
+            TileVisit tile;
+        } Bridge;
         const Bridge *q=s5_service_query(0x3342514cu,1);
+        assert(q && q==s5_service_query(0x3342514cu,3));
+        {
+            unsigned refs[32];
+            TileRow item={0};
+            unsigned total=q->scan(0,refs,32);
+            assert(total>0 && total<=32);
+            for(unsigned i=0;i<total;i++){
+                assert(q->tile(refs[i],TILE_GROUP,0,&item) && item.label[0]);
+                for(unsigned j=0;j<i;j++)assert(refs[i]!=refs[j]);
+            }
+            assert(!q->scan(0,refs,0) && !q->scan(0xfefedede,refs,32));
+            assert(!q->tile(0xfefedede,TILE_GROUP,0,&item));
+            assert(q->scan(old[24],refs,32)==1);
+            assert(q->tile(old[24],refs[0],0,&item) && val==(boot==1));
+            assert(q->tile(old[24],refs[0],1,&item) && (item.flags&TILE_EDIT));
+            assert(q->tile(old[24],refs[0],2,&item) && val!=(boot==1));
+            item.raw=(boot==1);
+            assert(q->tile(old[24],refs[0],3,&item) && val==(boot==1));
+            assert(q->scan(old[16],refs,32)==10);
+            assert(q->tile(old[16],refs[9],1,&item) && !(item.flags&TILE_EDIT));
+            assert(!q->tile(old[16],refs[9],2,&item));
+            assert(q->tile(old[16],refs[9],4,&item) && s5_ui_get_current_page()==sound);
+            uint32_t cursor=0,scroll=0;
+            s5_ui_get_nav_view(&cursor,&scroll,NULL,NULL);
+            assert(cursor==9 && scroll<=cursor && cursor-scroll<S5_UI_ROWS_PER_PAGE);
+            assert(!q->tile(old[16],refs[0],4,&item));
+            s5_ui_close(0);
+            puts("PASS tile groups, binding, toggle, undo, read-only guard and nested focus");
+        }
         LQRow rows[4];
         assert(q && q->rows(2,0,0,rows,4)==1 && rows[0].id==0x141);
         assert(q->rows(2,0x141,1,rows,4)==1 && val!=(boot==1));
