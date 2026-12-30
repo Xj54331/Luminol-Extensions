@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+ package="cn.lumishare.assist" android:versionCode="72" android:versionName="0.7.2">
+  <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35"/>
+  <queries>
+    <intent><action android:name="android.settings.WIFI_ADD_NETWORKS"/></intent>
+    <intent><action android:name="android.settings.panel.action.WIFI"/></intent>
+    <intent><action android:name="android.settings.WIFI_SETTINGS"/></intent>
+  </queries>
+  <application android:label="S5 互传助手" android:icon="@mipmap/launcher"
+    android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@style/AppTheme">
+    <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity>
+    <service android:name=".WifiTile" android:exported="true" android:label="S5 Wi-Fi"
+      android:icon="@drawable/wave" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter>
+        <action android:name="android.service.quicksettings.action.QS_TILE"/>
+      </intent-filter>
+    </service>
+  </application>
+</manifest>

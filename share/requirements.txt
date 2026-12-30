@@ -1,0 +1,4 @@
+-r ../requirements.txt
+cryptography>=42
+stream-unzip>=0.0.95
+zxing-cpp>=2.2

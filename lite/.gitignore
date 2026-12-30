@@ -1,0 +1,5 @@
+/build/
+/mods/
+*.bin
+*.BIN
+__pycache__/

@@ -61,11 +61,11 @@ end=B+0x48000
 def run(fn,a=0,b=0):
     u.reg_write(UC_ARM_REG_SP,end-0x1000);u.reg_write(UC_ARM_REG_LR,end|1)
     u.reg_write(regs[0],a);u.reg_write(regs[1],b)
-    u.emu_start(fn|1,end,count=900000)
+    u.emu_start(fn|1,end,count=3000000)
     assert u.reg_read(UC_ARM_REG_PC)==end and u.reg_read(UC_ARM_REG_SP)==end-0x1000
     return u.reg_read(regs[0])
 assert run(B+entry)==sym['desc']
-assert run(sym['start'],ctx)==0 and len(items)==11 and not hooks
+assert run(sym['start'],ctx)==0 and len(items)==14 and not hooks
 def toggle(v):run(sym['set'],0,v)
 def val(k):return rd(sym[k])
 toggle(1);assert not hooks and val('fault')==1
@@ -120,7 +120,7 @@ for choice,t in enumerate(bank):
         unique.add(got)
 assert len(unique)==80
 wr(rec,1,1);choose('preset',0);choose('strength',0);assert frame(True)==got
-wr(rec,0,1);choose('preset',20);choose('strength',4);assert frame(True)==got
+wr(rec,0,1);choose('preset',20);choose('strength',5);assert frame(True)==got
 busy=sym['buffers']+(1-val('current'))*2920
 wr(busy,1);choose('preset',0);assert frame(True)==got;wr(busy,0)
 
@@ -138,8 +138,9 @@ for j in range(24):
 assert frame(True)==got
 print('PASS 120 V-Log combinations, both style codes, independent normal bank')
 ev=S+0x2100
-def key(code,ident=0):
-    wr(ev,ident);wr(ev+4,code);wr(ev+8,1)
+def key(code,ident=0,mask=0):
+    if code==30 and ident==0:ident=18
+    wr(ev,ident);wr(ev+4,code);wr(ev+8,1);wr(ev+24,mask)
     return run(sym['key'],0,ev)
 toggle(0);wr(movie,0,1);wr(ps,10,1)
 assert key(30)==0 and val('opened')==0
@@ -182,3 +183,71 @@ key(15);assert not val('opened') and not val('active')
 choose('autostart',1);run(sym['ready']);assert val('active')
 run(sym['stop']);frame(False)
 print('PASS photo pass-through, AF-mode, HUD, dial, strength, cancel, compare, star, confirm, half-press, REC')
+
+# Independent, canonical Y/U/V array. Compare every 18-bit word at the ISP boundary.
+from itertools import product
+def exact(is_log,one,k,two,m,reverse=False):
+    if reverse and not is_log:one,k,two,m=two,m,one,k
+    src=log[0].astype(np.int64) if is_log else grid
+    base=log[one+1].astype(np.int64) if is_log else bank[one].astype(np.int64)
+    v=(4-k)*src+k*base
+    if m:
+        vol=np.empty((9,9,9,3),np.int64)
+        vol[tuple((grid//32).T)]=bank[two]
+        if not is_log and not k:v=grid*(4-m)+bank[two].astype(np.int64)*m
+        else:
+            pos=v/128.
+            left=np.minimum(np.floor(pos).astype(int),7)
+            delta=pos-left
+            y=np.zeros((729,3))
+            for d in product([0,1],repeat=3):
+                y+=vol[tuple((left+d).T)]*np.prod(np.where(d,delta,1-delta),1)[:,None]
+            v=((4-m)*v+m*np.floor(y*4+.5).astype(int)+2)//4
+    yy,uu,vv=np.clip(np.floor(v/[16*131/128,16,16]+.5),0,63).astype(int).T
+    return (yy<<12)|(uu<<6)|vv
+choose('trigger',0);toggle(1);wr(ps,0,1)
+choose('preset',1);choose('logpreset',23);choose('second',3)
+checks=0
+for k in range(5):
+    choose('strength',k-1 if k else 4);choose('logstrength',k)
+    for m in range(5):
+        choose('amount2',m)
+        for rev in [0,1]:
+            choose('reverse',rev)
+            if k or m:assert np.array_equal(frame(True),exact(False,1,k,3,m,rev)), (k,m,rev)
+            else:frame(False)
+            assert np.array_equal(frame(True,10),exact(True,23,k,3,m)), (k,m,rev)
+            checks+=2
+for j in range(20):
+    choose('second',j)
+    assert np.array_equal(frame(True),exact(False,1,4,j,4,True))
+    assert np.array_equal(frame(True,11),exact(True,23,4,j,4))
+    checks+=2
+choose('reverse',0);choose('amount2',2)
+before=frame(True);bl=frame(True,10)
+wr(rec,2,1);choose('amount2',3);choose('second',2);choose('reverse',1)
+assert frame(True)==before and val('amount2')==2 and val('second')==19 and val('reverse')==0
+wr(rec,0,1)
+busy_log=sym['buffers']+(3-rd(sym['current']+4))*2920
+wr(busy_log,1);choose('second',4);assert val('second')==19 and frame(True)==before and frame(True,10)==bl
+wr(busy_log,0)
+key(30);key(27);assert val('layer_b')==1
+key(17);key(4);assert val('second')==0 and val('amount2')==3
+key(27);key(16);key(15);assert frame(True)==before and frame(True,10)==bl
+key(30);key(27);key(17);key(4);key(7)
+assert saved[b'_ui.12']==0 and saved[b'_ui.13']==3 and saved[b'_ui.6']==1
+choose('second',20);choose('amount2',5);choose('reverse',2)
+assert val('second')==0 and val('amount2')==3 and val('reverse')==0
+print('PASS',checks,'dual-bank frame checks including A-only/B-only, STD bypass, restored Log, layer order, 20 overlays')
+print('PASS WB layer switch, busy rollback both banks, invalid values, REC 2, Q cancel, SET persistence')
+assert key(30,57)==0 and key(30,21,0x800)==0 and not val('opened')
+assert key(30,21)==2 and val('opened')
+assert key(4,0,0x800)==0 and not val('opened')
+key(30);key(27);key(17);key(3)
+assert val('second')==1 and val('amount2')==2
+busy_log=sym['buffers']+(3-rd(sym['current']+4))*2920
+wr(busy_log,1);key(15)
+assert val('opened') and val('second')==1 and val('amount2')==2
+wr(busy_log,0);key(15)
+assert not val('opened') and val('second')==0 and val('amount2')==3
+print('PASS physical AF/MF passthrough, simultaneous REC key, retryable atomic cancellation')

@@ -1,0 +1,597 @@
+--- a/plugins/lut17.c
++++ b/plugins/lut17.c
+@@ -0,0 +1 @@
++/* S5 Dual LUT 0.1, derived from LumiMod/Luminol lut17.c. See LICENSE. */
+@@ -28,0 +30,2 @@
++    TRANSLATION("lut.ab", S5_LANG_EN, "A > B"),
++    TRANSLATION("lut.ab", S5_LANG_ZH, "A > B"),
+@@ -30,0 +34,2 @@
++    TRANSLATION("lut.ba", S5_LANG_EN, "B > A"),
++    TRANSLATION("lut.ba", S5_LANG_ZH, "B > A"),
+@@ -38,0 +44,4 @@
++    TRANSLATION("lut.item.b", S5_LANG_EN, "LUT B"),
++    TRANSLATION("lut.item.b", S5_LANG_ZH, "LUT B"),
++    TRANSLATION("lut.item.bp", S5_LANG_EN, "B strength"),
++    TRANSLATION("lut.item.bp", S5_LANG_ZH, "B 强度"),
+@@ -45,2 +54,4 @@
+-    TRANSLATION("lut.item.mode",            S5_LANG_EN, "Active LUT"),
+-    TRANSLATION("lut.item.mode",            S5_LANG_ZH, "当前LUT"),
++    TRANSLATION("lut.item.mode",            S5_LANG_EN, "LUT A"),
++    TRANSLATION("lut.item.mode",            S5_LANG_ZH, "LUT A"),
++    TRANSLATION("lut.item.order", S5_LANG_EN, "Apply in order"),
++    TRANSLATION("lut.item.order", S5_LANG_ZH, "叠加顺序"),
+@@ -50,0 +62,4 @@
++    TRANSLATION("lut.item.skipa", S5_LANG_EN, "Bypass A"),
++    TRANSLATION("lut.item.skipa", S5_LANG_ZH, "旁路 A"),
++    TRANSLATION("lut.item.skipb", S5_LANG_EN, "Bypass B"),
++    TRANSLATION("lut.item.skipb", S5_LANG_ZH, "旁路 B"),
+@@ -59,2 +74,2 @@
+-    TRANSLATION("lut.item.strength",        S5_LANG_EN, "LUT Strength"),
+-    TRANSLATION("lut.item.strength",        S5_LANG_ZH, "LUT强度"),
++    TRANSLATION("lut.item.strength",        S5_LANG_EN, "A strength"),
++    TRANSLATION("lut.item.strength",        S5_LANG_ZH, "A 强度"),
+@@ -76,0 +92,2 @@
++    TRANSLATION("lut.pick", S5_LANG_EN, "Q: A / B"),
++    TRANSLATION("lut.pick", S5_LANG_ZH, "Q 切换 A / B"),
+@@ -108,0 +126,4 @@
++    TRANSLATION("lut.toast.heap", S5_LANG_EN, "Insufficient LUT memory"),
++    TRANSLATION("lut.toast.heap", S5_LANG_ZH, "LUT 内存不足"),
++    TRANSLATION("lut.toast.missing", S5_LANG_EN, "Selected LUT missing"),
++    TRANSLATION("lut.toast.missing", S5_LANG_ZH, "所选 LUT 缺失"),
+@@ -233,0 +255 @@
++    uint32_t  mixed17[S5L_YCBCR17_NODES]; /* pre-blended 17^3 source when upsampling to 33^3 */
+@@ -312,0 +335,10 @@
++static int32_t s_mode_b, s_strength_b=100, s_reverse, s_skip_a, s_skip_b;
++static int32_t s_live_pct;   /* final strength used by the original single-table renderer */
++static uint8_t s_live_style, s_pick_b;
++static uint8_t s_live_b, s_missing, s_config_ready, s_movie_prev;
++static char s_live_file[S5_DIR_NAME_MAX];
++
++/* Same creative movie mode flag as vidlut on DC-S5 V2.90. */
++static int dual_movie(void) {
++    return (*(volatile const uint8_t *)(uintptr_t)0x0b397588u & 4u)!=0;
++}
+@@ -535 +567 @@
+-    if (!s_lut_ready || !s_lut_buf) {
++    if (!s_lut_buf) {
+@@ -540 +572 @@
+-    int32_t pct = s_strength;
++    int32_t pct = s_live_pct;
+@@ -657 +689 @@
+-    if (!s_lut_ready || !s_lut_buf) {
++    if (!s_lut_buf) {
+@@ -663 +695 @@
+-    int32_t pct = s_strength;
++    int32_t pct = s_live_pct;
+@@ -753,3 +785 @@
+-    if (!s_catalog || s_mode <= 0 || (uint32_t)s_mode > s_catalog_cnt)
+-        return LUT_STYLE_NONE;
+-    return s_catalog[s_mode - 1].style;
++    return s_live_style; /* Match the input layer, never the downstream creative LUT. */
+@@ -767,2 +797,2 @@
+-    return s_lv_sync && s_enabled && s_mode != MODE_OFF &&
+-           s_strength > 0 && s_beef_ready &&
++    return !dual_movie() && s_lv_sync && s_enabled && s_lut_ready &&
++           s_live_pct > 0 && s_beef_ready &&
+@@ -2106,2 +2136,2 @@
+-        if (npos == 0u && s_catalog && s_mode > 0 && (uint32_t)(s_mode - 1) < s_catalog_cnt) {
+-            const char *fn = s_catalog[s_mode - 1].fname;
++        if (npos == 0u && s_live_file[0]) {
++            const char *fn = s_live_file;
+@@ -2116 +2146 @@
+-        if (s_strength > 0 && s_strength < 100) {
++        if (s_live_pct > 0 && s_live_pct < 100) {
+@@ -2118 +2148 @@
+-            str_append_u32(out, &pos, cap, (uint32_t)s_strength);
++            str_append_u32(out, &pos, cap, (uint32_t)s_live_pct);
+@@ -2130 +2160 @@
+-    int do_lut = (s_enabled && s_lut_ready && s_lut_buf != 0 && s_strength > 0 &&
++    int do_lut = (s_enabled && s_lut_ready && s_lut_buf != 0 && s_live_pct > 0 &&
+@@ -2137,6 +2167,3 @@
+-static void lut17_drain_cdu_for_reconfig(void) {
+-    if (s_photo_h != S5_PHOTO_INVALID_HANDLE && s_api &&
+-        s_api->struct_size >= (uint32_t)(offsetof(S5CoreApi, photo_set_active) + sizeof(s_api->photo_set_active)) &&
+-        s_api->photo_set_active) {
+-        (void)s_api->photo_set_active(s_photo_h, 0);
+-    }
++static int lut17_drain_cdu_for_reconfig(void) {
++    if (s_photo_h == S5_PHOTO_INVALID_HANDLE) return 1;
++    return s_api && s_api->photo_set_active && s_api->photo_set_active(s_photo_h,0)==0;
+@@ -2148 +2175 @@
+-    int do_lut   = (s_enabled && s_lut_ready && s_lut_buf != 0 && s_strength > 0);
++    int do_lut   = (s_enabled && s_lut_ready && s_lut_buf != 0 && s_live_pct > 0);
+@@ -2165,0 +2193,2 @@
++#include "dual.h"
++
+@@ -2167,6 +2196,11 @@
+-    lut17_drain_cdu_for_reconfig();
+-    s_lut_ready    = 0u;
+-    s_lut_is_mono  = 0u;
+-    s_beef_ready   = 0u;
+-    s_sd_err       = 0u;
+-    s_last_rebaked = 0u;
++    if (s_unloading || !lut17_drain_cdu_for_reconfig()) { s_sd_err=1; return; }
++    s_lut_ready=0u;
++    s_lut_is_mono=0u;
++    s_beef_ready=0u;
++    s_sd_err=0u;
++    s_last_rebaked=0u;
++    s_live_pct=0;
++    s_live_style=0;
++    s_live_b=0;
++    s_live_file[0]=0;
++    s_active_title[0]=0;
+@@ -2174,4 +2208,10 @@
+-
+-    if (s_catalog_cnt == 0u) {
+-        s_mode = MODE_OFF;
+-        s_active_title[0] = '\0';
++    if ((uint32_t)s_mode>s_catalog_cnt) s_mode=MODE_OFF;
++    if ((uint32_t)s_mode_b>s_catalog_cnt) s_mode_b=MODE_OFF;
++    if (dual_prepare() && !s_unloading) {
++        rebuild_active_lut();
++        s5_dmb_sy();
++        if (!s_unloading) s_lut_ready=1u;
++    } else {
++        s_active_title[0]=0;
++    }
++    if (!s_unloading) {
+@@ -2180,25 +2220 @@
+-        return;
+-    }
+-
+-    if (s_mode == MODE_OFF) {
+-        s_active_title[0] = '\0';
+-        lut17_sync_photo_state();
+-        sync_liveview_isp();
+-        return;
+-    }
+-
+-    if (s_mode > (int32_t)s_catalog_cnt)
+-        s_mode = (int32_t)s_catalog_cnt;
+-    if (s_mode < 1)
+-        s_mode = 1;
+-
+-    if (load_catalog_s5l((uint32_t)(s_mode - 1))) {
+-        s_lut_ready = 1u;
+-        rebuild_active_lut();
+-        s5_dmb_sy();
+-    } else {
+-        s_lut_ready = 0u;
+-        s_active_title[0] = '\0';
+-    }
+-    lut17_sync_photo_state();
+-    sync_liveview_isp();
++    }
+@@ -4219 +4235 @@
+-    int do_lut   = (s_enabled && s_lut_ready && s_lut_buf != 0 && s_strength > 0);
++    int do_lut   = (s_enabled && s_lut_ready && s_lut_buf != 0 && s_live_pct > 0);
+@@ -4231 +4247 @@
+-        s_last_skip = (!s_enabled || !s_lut_ready || s_strength <= 0) ? 1u : 2u;
++        s_last_skip = (!s_enabled || !s_lut_ready || s_live_pct <= 0) ? 1u : 2u;
+@@ -4397,0 +4414 @@
++        dual_drop_cache(1);
+@@ -4421 +4438 @@
+-    int suppress_pb = (s_enabled && s_lut_ready && s_strength > 0);
++    int suppress_pb = (!dual_movie() && s_enabled && s_lut_ready && s_live_pct > 0);
+@@ -4457,0 +4475,9 @@
++static void dual_restore_layer(int layer_b,int32_t *slot);
++
++static const char *dual_error_key(unsigned error) {
++    if (error==5) return "lut.toast.missing";
++    if (error==4) return "lut.toast.heap";
++    if (error==3) return "lut.toast.crc_fail";
++    if (error==2) return "lut.toast.hdr_err";
++    return "lut.toast.read_fail";
++}
+@@ -4461,22 +4487,22 @@
+-    int32_t nv = v ? 1 : 0;
+-    int32_t prev = s_enabled;
+-    int ui_open = (s_api && s_api->ui_is_open && s_api->ui_is_open()) ? 1 : 0;
+-    s_enabled = nv;
+-    if (nv && s_catalog_deferred) {
+-        if (!ui_open) {
+-            /* Boot-time KV replay: keep deferred for on_config_ready() -> s5_sched PRIO_HIGH! */
+-            return;
+-        }
+-        if (lut17_reconfig_enter()) {
+-            s_catalog_deferred = 0u;
+-            scan_sd_luts();
+-            lut17_restore_active_lut_kv();
+-            apply_current_mode();
+-            lut17_reconfig_leave();
+-        }
+-    } else if (nv == prev && !ui_open) {
+-        return;
+-    }
+-    lut17_sync_photo_state();
+-    sync_liveview_isp();
+-    lut17_invalidate_hud();
++    int nv=!!v;
++    if (s_unloading || !lut17_reconfig_enter()) return;
++    int changed=(s_enabled!=nv);
++    s_enabled=nv;
++    if (nv && s_catalog_deferred && s_config_ready) {
++        s_catalog_deferred=0;
++        scan_sd_luts();
++        lut17_restore_active_lut_kv();
++        changed=1;
++    }
++    if (!s_catalog_deferred && changed) {
++        apply_current_mode();
++        if (!nv && !s_unloading && !s_sd_err) {
++            dual_drop_cache(1);
++            if (s_lut_buf && s_api && s_api->heap_free) {
++                s_api->heap_free(s_lut_buf);
++                s_lut_buf=0;
++            }
++        }
++        if (!s_unloading) lut17_invalidate_hud();
++    }
++    lut17_reconfig_leave();
+@@ -4498,10 +4524,9 @@
+-    char prev_fn[S5_DIR_NAME_MAX];
+-    char prev_title[sizeof(s_active_title)];
+-    prev_fn[0] = '\0';
+-    str_copy(prev_title, s_active_title, sizeof(prev_title));
+-    uint8_t prev_drv = 0u;
+-    int prev_mode = s_mode;
+-    if (prev_mode > 0 && s_catalog && (uint32_t)prev_mode <= s_catalog_cnt) {
+-        str_copy(prev_fn, s_catalog[prev_mode - 1].fname, sizeof(prev_fn));
+-        prev_drv = s_catalog[prev_mode - 1].drv;
+-    }
++    char a[S5_DIR_NAME_MAX], b[S5_DIR_NAME_MAX]; a[0]=b[0]=0;
++    uint8_t da=0, db=0;
++    if (s_catalog && s_mode>0 && (uint32_t)s_mode<=s_catalog_cnt) {
++        str_copy(a,s_catalog[s_mode-1].fname,sizeof(a)); da=s_catalog[s_mode-1].drv;
++    }
++    if (s_catalog && s_mode_b>0 && (uint32_t)s_mode_b<=s_catalog_cnt) {
++        str_copy(b,s_catalog[s_mode_b-1].fname,sizeof(b)); db=s_catalog[s_mode_b-1].drv;
++    }
++    if (show_toast || force_reload) dual_drop_cache(0);
+@@ -4520,0 +4546 @@
++    uint32_t old_crc=s_labidx_crc;
+@@ -4522,20 +4548,16 @@
+-
+-    int new_mode = prev_mode;
+-    int title_changed = 0;
+-    if (prev_fn[0] != '\0' && s_catalog) {
+-        new_mode = 0;
+-        for (uint32_t i = 0u; i < s_catalog_cnt; ++i) {
+-            if (s_catalog[i].drv == prev_drv && str_eq_ci(s_catalog[i].fname, prev_fn)) {
+-                new_mode = (int)(i + 1u);
+-                if (!str_eq_ci(prev_title, s_catalog[i].title))
+-                    title_changed = 1;
+-                str_copy(s_active_title, s_catalog[i].title, sizeof(s_active_title));
+-                break;
+-            }
+-        }
+-    } else if (new_mode > (int)s_catalog_cnt) {
+-        new_mode = (int)s_catalog_cnt;
+-    }
+-
+-    if (new_mode != s_mode || title_changed || ((show_toast || force_reload) && new_mode > 0)) {
+-        s_mode = new_mode;
++    if (s_unloading) return;
++    int32_t na=0, nb=0;
++    for (unsigned i=0;s_catalog && i<s_catalog_cnt;++i) {
++        if (a[0] && da==s_catalog[i].drv && str_eq_ci(a,s_catalog[i].fname)) na=(int)i+1;
++        if (b[0] && db==s_catalog[i].drv && str_eq_ci(b,s_catalog[i].fname)) nb=(int)i+1;
++    }
++    /* If a read fails, preserve both saved filenames instead of using the
++     * same row number from the new catalog or applying a partial recipe. */
++    if (a[0] && !na) s_missing|=1u;
++    if (b[0] && !nb) s_missing|=2u;
++    if (s_catalog_cnt && (s_missing & 1u)) dual_restore_layer(0,&na);
++    if (s_catalog_cnt && (s_missing & 2u)) dual_restore_layer(1,&nb);
++    if (s_labidx_crc!=old_crc) { dual_drop_cache(0); force_reload=1; }
++    if (na!=s_mode || nb!=s_mode_b || show_toast || force_reload || s_sd_err) {
++        s_mode=na;
++        s_mode_b=nb;
+@@ -4547 +4569 @@
+-        if (s_api && s_api->ui_invalidate)
++        if (s_api && s_api->ui_invalidate && (s_picker_open || (s_api->ui_is_open && s_api->ui_is_open())))
+@@ -4552,3 +4574,2 @@
+-            s_api->ui_toast((s_catalog_cnt > 0u)
+-                ? "lut.toast.refreshed"
+-                : "lut.toast.no_luts", 1400u);
++            s_api->ui_toast(!s_catalog_cnt?"lut.toast.no_luts":
++                s_sd_err?dual_error_key(s_sd_err):"lut.toast.refreshed", 1400u);
+@@ -4582,0 +4604,7 @@
++    if (!s_unloading && s_config_ready && s_movie_prev!=(uint8_t)dual_movie() &&
++        lut17_reconfig_try_enter()) {
++        s_movie_prev=(uint8_t)dual_movie();
++        s_picker_open=0;
++        if (s_lv_sync || s_lv.applied) sync_liveview_isp();
++        lut17_reconfig_leave();
++    }
+@@ -4607 +4635 @@
+-static void lut17_save_active_lut_kv(void) {
++static void lut17_save_active_lut_kv(int layer_b) {
+@@ -4612 +4640,2 @@
+-    if (s_mode > 0 && s_catalog && (uint32_t)s_mode <= s_catalog_cnt) {
++    int mode=layer_b?s_mode_b:s_mode;
++    if (mode > 0 && s_catalog && (uint32_t)mode <= s_catalog_cnt) {
+@@ -4614,4 +4643,4 @@
+-        str_append(val, &pos, sizeof(val), (s_catalog[s_mode - 1].drv == 0u) ? "A:" : "B:");
+-        str_append(val, &pos, sizeof(val), s_catalog[s_mode - 1].fname);
+-    }
+-    (void)s_api->kv_set_str(s_kv, "active_lut", val);
++        str_append(val, &pos, sizeof(val), (s_catalog[mode - 1].drv == 0u) ? "A:" : "B:");
++        str_append(val, &pos, sizeof(val), s_catalog[mode - 1].fname);
++    }
++    (void)s_api->kv_set_str(s_kv, layer_b?"active_b":"active_lut", val);
+@@ -4622,2 +4651,3 @@
+-static void lut17_restore_active_lut_kv(void) {
+-    s_mode = (s_catalog_cnt > 0u) ? 1 : MODE_OFF;
++static void dual_restore_layer(int layer_b, int32_t *slot) {
++    uint8_t bit=layer_b?2u:1u;
++    *slot = (!layer_b && !(s_missing & bit) && s_catalog_cnt > 0u) ? 1 : MODE_OFF;
+@@ -4629 +4659 @@
+-        s_api->kv_get_str(s_kv, "active_lut", saved, sizeof(saved), 0) == S5_KV_OK) {
++        s_api->kv_get_str(s_kv, layer_b?"active_b":"active_lut", saved, sizeof(saved), 0) == S5_KV_OK) {
+@@ -4631 +4661,2 @@
+-            s_mode = MODE_OFF;
++            s_missing&=(uint8_t)~bit;
++            *slot = MODE_OFF;
+@@ -4645 +4676,2 @@
+-                    s_mode = (int32_t)(i + 1u);
++                    *slot = (int32_t)(i + 1u);
++                    s_missing&=(uint8_t)~bit;
+@@ -4652 +4684,2 @@
+-                    s_mode = (int32_t)(i + 1u);
++                    *slot = (int32_t)(i + 1u);
++                    s_missing&=(uint8_t)~bit;
+@@ -4657 +4690,2 @@
+-        s_mode = (s_catalog_cnt > 0u) ? 1 : MODE_OFF;
++        *slot=MODE_OFF; /* missing file: never silently choose a different look */
++        s_missing|=bit;
+@@ -4659,0 +4694 @@
++    if (layer_b) return;
+@@ -4663,5 +4698,11 @@
+-        if (old_idx <= 0) s_mode = MODE_OFF;
+-        else if ((uint32_t)old_idx <= s_catalog_cnt) s_mode = old_idx;
+-        else s_mode = (int32_t)s_catalog_cnt;
+-    }
+-}
++        if (old_idx <= 0) *slot = MODE_OFF;
++        else if ((uint32_t)old_idx <= s_catalog_cnt) *slot = old_idx;
++        else *slot = (int32_t)s_catalog_cnt;
++    }
++}
++
++static void lut17_restore_active_lut_kv(void) {
++    dual_restore_layer(0,&s_mode);
++    dual_restore_layer(1,&s_mode_b);
++}
++
+@@ -4670 +4711 @@
+-    (void)ctx;
++    int32_t *slot=ctx==&s_mode_b? &s_mode_b:&s_mode;
+@@ -4675,0 +4717 @@
++        lut17_restore_active_lut_kv();
+@@ -4684 +4726,2 @@
+-    if (v == s_mode && (v == 0 || (s_lut_ready && s_sd_err == 0u))) {
++    uint8_t bit=slot==&s_mode_b?2u:1u;
++    if (v == *slot && !(s_missing & bit) && (v == 0 || (s_lut_ready && s_sd_err == 0u))) {
+@@ -4688 +4731,4 @@
+-    s_mode = v;
++    int32_t previous=*slot;
++    uint8_t previous_missing=s_missing;
++    s_missing&=(uint8_t)~bit;
++    *slot=v;
+@@ -4691 +4737,12 @@
+-    lut17_save_active_lut_kv();
++    if (s_sd_err && s_sd_err!=5u && !s_unloading) {
++        uint8_t error=s_sd_err;
++        s_missing=previous_missing;
++        *slot=previous;
++        apply_current_mode(); /* roll back to the previous valid pair */
++        if (!s_unloading && s_api && s_api->ui_toast) {
++            s_api->ui_toast(dual_error_key(error),1600u);
++        }
++        lut17_reconfig_leave();
++        return;
++    }
++    if (!s_unloading) lut17_save_active_lut_kv(slot==&s_mode_b);
+@@ -4694,5 +4751 @@
+-    if (!s_unloading && s_sd_err != 0u && s_api && s_api->ui_toast) {
+-        if (s_sd_err == 1u)      s_api->ui_toast("lut.toast.read_fail", 1600u);
+-        else if (s_sd_err == 2u) s_api->ui_toast("lut.toast.hdr_err", 1600u);
+-        else                     s_api->ui_toast("lut.toast.crc_fail", 1600u);
+-    } else if (!s_unloading && s_sd_err == 0u && s_last_rebaked && s_api && s_api->ui_toast &&
++    if (!s_unloading && s_last_rebaked && s_api && s_api->ui_toast &&
+@@ -4706 +4759 @@
+-    (void)ctx;
++    int mode=ctx==&s_mode_b?s_mode_b:s_mode;
+@@ -4727 +4780,5 @@
+-    if (s_mode <= 0) {
++    if (s_missing & (ctx==&s_mode_b ? 2u:1u)) {
++        str_copy(buf,S5_API_TR(s_api,"lut.toast.missing"),max_len);
++        return;
++    }
++    if (mode <= 0) {
+@@ -4731 +4788 @@
+-    uint32_t idx = (uint32_t)s_mode;
++    uint32_t idx = (uint32_t)mode;
+@@ -4740,30 +4797,13 @@
+-    } else {
+-        str_append(buf, &pos, max_len, (s_loaded_drv == 0u) ? "A:" : "B:");
+-        if (s_lut_grid == 33u)
+-            str_append(buf, &pos, max_len, "[33]");
+-        str_append(buf, &pos, max_len, s_active_title[0] ? s_active_title : S5_API_TR(s_api, "lut.val.unloaded"));
+-    }
+-}
+-
+-static void set_strength(void *ctx, int32_t v) {
+-    (void)ctx;
+-    if (!lut17_reconfig_enter())
+-        return;
+-    if (v < 0) v = 0;
+-    if (v > 100) v = 100;
+-    if (v == s_strength && (s_lut_ready || !s_enabled)) {
+-        lut17_reconfig_leave();
+-        return;
+-    }
+-    s_strength = v;
+-    if (!s_enabled && s_catalog_deferred) {
+-        lut17_reconfig_leave();
+-        return;
+-    }
+-    if (s_lut_ready && s_lut_buf) {
+-        lut17_drain_cdu_for_reconfig();
+-        rebuild_active_lut();
+-        s5_dmb_sy();
+-        lut17_sync_photo_state();
+-        sync_liveview_isp();
+-    } else {
++    } else if (s_catalog && idx>0u && idx<=s_catalog_cnt) {
++        const S5LutEntry *e=&s_catalog[idx-1u];
++        str_append(buf,&pos,max_len,e->drv?"B:":"A:");
++        if (e->grid==33u) str_append(buf,&pos,max_len,"[33]");
++        str_append(buf,&pos,max_len,e->title[0]?e->title:e->fname);
++    }
++}
++
++static void dual_adjust(int32_t *slot, int32_t v) {
++    if (!lut17_reconfig_enter()) return;
++    int32_t old=*slot;
++    *slot=v;
++    if (!s_catalog_deferred && s_enabled && (old!=v || s_sd_err)) {
+@@ -4771,3 +4811,9 @@
+-    }
+-    if (!s_unloading)
+-        lut17_invalidate_hud();
++        if (s_sd_err && s_sd_err!=5u && !s_unloading) {
++            uint8_t err=s_sd_err;
++            *slot=old;
++            apply_current_mode();
++            if (!s_unloading && s_api && s_api->ui_toast)
++                s_api->ui_toast(dual_error_key(err),1600u);
++        }
++        if (!s_unloading) lut17_invalidate_hud();
++    }
+@@ -4774,0 +4821,7 @@
++}
++static void set_strength(void *ctx,int32_t v) {
++    dual_adjust(ctx==&s_strength_b?&s_strength_b:&s_strength,v<0?0:v>100?100:v);
++}
++static void dual_toggle(void *ctx,int32_t v) {
++    if (ctx==&s_skip_a || ctx==&s_skip_b || ctx==&s_reverse)
++        dual_adjust((int32_t *)ctx,!!v);
+@@ -4933 +4986,2 @@
+-    if (!s_enabled || s_mode <= 0)
++    int mode=s_pick_b?s_mode_b:s_mode;
++    if (!s_enabled || mode <= 0)
+@@ -4935 +4989 @@
+-    if ((uint32_t)s_mode > s_catalog_cnt)
++    if ((uint32_t)mode > s_catalog_cnt)
+@@ -4937 +4991 @@
+-    return (uint32_t)s_mode;
++    return (uint32_t)mode;
+@@ -5033 +5087 @@
+-        set_mode(0, 0);
++        set_mode(s_pick_b?&s_mode_b:&s_mode, 0);
+@@ -5035,2 +5089,2 @@
+-        s_enabled = 1;
+-        set_mode(0, (int32_t)row);
++        if (!s_enabled) set_enabled(0,1);
++        set_mode(s_pick_b?&s_mode_b:&s_mode, (int32_t)row);
+@@ -5083 +5137 @@
+-    if (!s_enabled || !s_lut_ready || s_mode <= 0)
++    if (!s_enabled || !s_lut_ready)
+@@ -5088 +5142 @@
+-    str_append(badge, &pos, sizeof(badge), "LUT | ");
++    str_append(badge, &pos, sizeof(badge), s_live_b ? "LUT B | " : "LUT | ");
+@@ -5094 +5148 @@
+-    } else if (s_strength < 100) {
++    } else if (s_live_pct < 100) {
+@@ -5096 +5150 @@
+-        str_append_u32(badge, &pos, sizeof(badge), (uint32_t)s_strength);
++        str_append_u32(badge, &pos, sizeof(badge), (uint32_t)s_live_pct);
+@@ -5169,2 +5223,3 @@
+-    int32_t lut_w = s_api->gfx_measure_text(0u, "LUT");
+-    lut17_draw_text_trunc(cx + 32, cy + 16, 0u, S5_UI_COL_WHITE, hdr_right - (cx + 32), 0, "LUT");
++    const char *layer=s_pick_b?(s_skip_b?"B OFF":"LUT B"):(s_skip_a?"A OFF":"LUT A");
++    int32_t lut_w=s_api->gfx_measure_text(0u,layer);
++    lut17_draw_text_trunc(cx + 32, cy + 16, 0u, S5_UI_COL_WHITE, hdr_right - (cx + 32), 0, layer);
+@@ -5236,3 +5291,3 @@
+-    lut17_draw_text_trunc(cx + 20, cy + 370, 1u, S5_UI_COL_MUTED, 100, 0, S5_API_TR(s_api, "lut.hud.strength"));
+-
+-    int32_t pct = s_strength;
++    lut17_draw_text_trunc(cx + 20, cy + 370, 1u, S5_UI_COL_MUTED, cw-124, 0, S5_API_TR(s_api, "lut.pick"));
++
++    int32_t pct = s_pick_b?s_strength_b:s_strength;
+@@ -5264,0 +5320 @@
++    if (dual_movie()) return 0;
+@@ -5331,0 +5388,8 @@
++    if (key==S5_UI_KEY_Q_MENU && !lut17_is_trigger_key(key)) {
++        s_pick_b^=1u;
++        s_picker_scroll=0;
++        lut17_sync_picker_scroll(lut17_active_picker_row());
++        lut17_invalidate_hud();
++        return 1;
++    }
++    int32_t *level=s_pick_b?&s_strength_b:&s_strength;
+@@ -5350 +5414 @@
+-        set_strength(0, s_strength - 5);
++        set_strength(level, *level - 5);
+@@ -5356 +5420 @@
+-        set_strength(0, s_strength + 5);
++        set_strength(level, *level + 5);
+@@ -5446 +5510 @@
+-        if (lut17_is_trigger_key(ev->ui_key) ||
++        if (ev->ui_key==S5_UI_KEY_Q_MENU || lut17_is_trigger_key(ev->ui_key) ||
+@@ -5474,0 +5539,2 @@
++    } else if (s_enabled && s_sd_err) {
++        str_append(buf,&pos,max_len,S5_API_TR(s_api,dual_error_key(s_sd_err)));
+@@ -5522 +5588 @@
+-     * s5_devkit_main()! When enabled, lut17_on_config_ready() schedules a PRIO_HIGH deferred
++     * s5_devkit_main()! When enabled, lut17_on_config_ready() schedules a PRIO_LOW deferred
+@@ -5653 +5719,26 @@
+-    /* Page 1 (rows 0..5): daily shooting workflow controls */
++    /* Retain LT17, filename, item IDs and A's path key for existing cards. */
++    static const char *const orders[]={"lut.ab","lut.ba"};
++    static const S5UiItemSpec it_b={
++        .plugin_fourcc=FOURCC_LUT17,.item_id=14u,.kind=S5_UI_INT,
++        .flags=S5_UI_FLAG_HIGHLIGHT_ON,.label="lut.item.b",.int_min=0,.int_max=MAX_SD_LUTS,
++        .int_step=1,.int_fast_step=1,.ctx=&s_mode_b,.get_val=get_i32,.set_val=set_mode,.format_val=format_mode
++    };
++    static const S5UiItemSpec it_bp={
++        .plugin_fourcc=FOURCC_LUT17,.item_id=15u,.kind=S5_UI_INT,
++        .flags=S5_UI_FLAG_PERSIST|S5_UI_FLAG_HIGHLIGHT_ON,.label="lut.item.bp",
++        .int_min=0,.int_max=100,.int_step=5,.int_fast_step=20,.int_unit="%",
++        .ctx=&s_strength_b,.get_val=get_i32,.set_val=set_strength
++    };
++    static const S5UiItemSpec it_order={
++        .plugin_fourcc=FOURCC_LUT17,.item_id=16u,.kind=S5_UI_ENUM,.flags=S5_UI_FLAG_PERSIST,
++        .label="lut.item.order",.enum_labels=orders,.enum_count=2u,
++        .ctx=&s_reverse,.get_val=get_i32,.set_val=dual_toggle
++    };
++    static const S5UiItemSpec it_sa={
++        .plugin_fourcc=FOURCC_LUT17,.item_id=17u,.kind=S5_UI_TOGGLE,.flags=S5_UI_FLAG_PERSIST,
++        .label="lut.item.skipa",.ctx=&s_skip_a,.get_val=get_i32,.set_val=dual_toggle
++    };
++    static const S5UiItemSpec it_sb={
++        .plugin_fourcc=FOURCC_LUT17,.item_id=18u,.kind=S5_UI_TOGGLE,.flags=S5_UI_FLAG_PERSIST,
++        .label="lut.item.skipb",.ctx=&s_skip_b,.get_val=get_i32,.set_val=dual_toggle
++    };
+@@ -5656,0 +5748,3 @@
++    if (api->ui_register_item(l1,&it_b)<0) return -23;
++    if (api->ui_register_item(l1,&it_bp)<0) return -24;
++    if (api->ui_register_item(l1,&it_order)<0) return -25;
+@@ -5657,0 +5752,2 @@
++    if (api->ui_register_item(l1,&it_sa)<0) return -26;
++    if (api->ui_register_item(l1,&it_sb)<0) return -27;
+@@ -5660 +5756 @@
+-    /* Page 2 (rows 6..11): advanced rendering, performance, Live Picker hotkey & catalog rescan */
++    /* Additional rendering, performance and picker settings. */
+@@ -5746,0 +5843,2 @@
++    s_config_ready=1u;
++    s_movie_prev=(uint8_t)dual_movie();
+@@ -5750 +5848 @@
+-        s_api->sched_post_deferred(0u, S5_SCHED_PRIO_HIGH, lut17_boot_hydrate_cb, 0) == 0) {
++        s_api->sched_post_deferred(0u, S5_SCHED_PRIO_LOW, lut17_boot_hydrate_cb, 0) == 0) {
+@@ -5753 +5851 @@
+-    lut17_boot_hydrate_cb(0);
++    s_rescan_due=1u; /* Fallback through the existing 50 ms timer, off the boot path. */
